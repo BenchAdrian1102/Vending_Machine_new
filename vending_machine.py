@@ -1,7 +1,5 @@
 import os
-import sys
 
-# Default inventory to use if no save file exists
 DEFAULT_INVENTORY = {
     "A1": {"name": "Cola", "price": 1.5, "stock": 5},
     "A2": {"name": "Sparkling Water", "price": 1.25, "stock": 8},
@@ -22,10 +20,9 @@ inventory = {}
 current_balance = 0.0
 
 def format_price(amount):
-    """Manually formats a float to 2 decimal places as a string without using round or :.2f"""
     str_amount = str(amount)
     if "." not in str_amount:
-        return str_amount + ".00"
+        return str_amount + "." + "0" + "0"
     
     parts = str_amount.split(".")
     integer_part = parts[0]
@@ -39,8 +36,7 @@ def format_price(amount):
     return integer_part + "." + decimal_part
 
 def load_data():
-    """Loads inventory from a text file using basic file verification."""
-    global inventory
+    global inventory, current_balance
     if os.path.exists(FILE_NAME):
         loaded_inventory = {}
         with open(FILE_NAME, "r") as f:
@@ -48,6 +44,13 @@ def load_data():
                 line = line.strip()
                 if not line:
                     continue
+                
+                # Check if this line holds our persistent balance tracker
+                if line.startswith("BALANCE|"):
+                    _, bal_val = line.split("|")
+                    current_balance = float(bal_val)
+                    continue
+                    
                 code, name, price, stock = line.split("|")
                 loaded_inventory[code] = {
                     "name": name,
@@ -56,16 +59,17 @@ def load_data():
                 }
         inventory = loaded_inventory
     else:
-        # File doesn't exist, fall back to default dict
         inventory = DEFAULT_INVENTORY.copy()
+        current_balance = 0.0
         save_data()
 
 def save_data():
-    """Saves the current inventory state back to the text file."""
     with open(FILE_NAME, "w") as f:
         for code, item in inventory.items():
             line = f"{code}|{item['name']}|{item['price']}|{item['stock']}\n"
             f.write(line)
+        # Write the wallet balance as the final line in the storage registry
+        f.write(f"BALANCE|{current_balance}\n")
 
 def display_menu(balance):
     print("\n=============================================")
@@ -93,15 +97,16 @@ def display_menu(balance):
     print("---------------------------------------------")
 
 def insert_money(balance):
+    global current_balance
     amount_str = input("Insert money (amount: 10, 20, 30, 40, 50...): ").strip()
-    
-    # Check if string is a valid positive float representation without throwing errors
     is_valid_numeric = amount_str.replace('.', '', 1).isdigit()
     
     if is_valid_numeric:
         amount = float(amount_str)
         if amount > 0:
-            return balance + amount
+            current_balance = balance + amount
+            save_data()  # Save instantly when money goes in
+            return current_balance
         else:
             print("Invalid amount.")
             return balance
@@ -110,6 +115,7 @@ def insert_money(balance):
         return balance
 
 def purchase_item(balance):
+    global current_balance
     code = input("Enter the code of the item you want: ").upper()
     
     if code not in inventory:
@@ -124,39 +130,13 @@ def purchase_item(balance):
         needed = item['price'] - balance
         print(" Insufficient funds. You need $" + format_price(needed) + " more.")
     else:
-        balance = balance - item['price']
+        current_balance = balance - item['price']
         item['stock'] = item['stock'] - 1
         print(f"\n {item['name']} dispensed!") 
         
-        save_data()
+        save_data()  # Save balance changes along with inventory changes
         
-        if balance > 0:
-            print(" Change returned: $" + format_price(balance))
-            balance = 0.0 
+        print("Remaining Balance: $" + format_price(current_balance))
         print("Thank you!")
     
-    return balance
-
-def main():
-    global current_balance
-    load_data()
-    
-    while True:
-        display_menu(current_balance)
-        print("Options: [1] Insert Money | [2] Buy Item | [3] Exit")
-        choice = input("What would you like to do? ")
-
-        if choice == "1":
-            current_balance = insert_money(current_balance)
-        elif choice == "2":
-            current_balance = purchase_item(current_balance)
-        elif choice == "3":
-            if current_balance > 0:
-                print("Returning change: $" + format_price(current_balance))
-            print("thanks for using my code goodbye!")
-            break
-        else:
-            print("Invalid choice.")
-
-if __name__ == "__main__":
-    main()
+    return current_balance
